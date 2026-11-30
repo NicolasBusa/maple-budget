@@ -133,9 +133,19 @@ export function useAccount(id, demo) {
       }
     };
     addEventListener("online", online);
+    const resume = () => {
+      if (
+        document.visibilityState === "visible" &&
+        navigator.onLine &&
+        ref.current
+      )
+        void online();
+    };
+    document.addEventListener("visibilitychange", resume);
     return () => {
       alive = false;
       removeEventListener("online", online);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, [id]);
   function change(fn) {

@@ -18,6 +18,7 @@ const password =
   process.env.MAPLE_QA_PASSWORD ||
   JSON.parse(fs.readFileSync("../qa-credentials.json")).password;
 const qaEmail = process.env.MAPLE_QA_EMAIL || "maple-qa-a@example.invalid";
+const run = Date.now().toString();
 try {
   browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({
@@ -36,7 +37,7 @@ try {
   console.log("PASS browser real login");
   await page.getByRole("button", { name: "Novo gasto", exact: true }).click();
   await page.getByLabel("Valor em dólar canadense").fill("25,20");
-  await page.getByLabel("Descrição", { exact: true }).fill("Mercado QA");
+  await page.getByLabel("Descrição", { exact: true }).fill("Mercado " + run);
   await page
     .getByLabel("Categoria", { exact: true })
     .selectOption("category-0");
@@ -51,7 +52,7 @@ try {
     ),
   );
   await page.reload();
-  await page.getByText("Mercado QA", { exact: true }).waitFor();
+  await page.getByText("Mercado " + run, { exact: true }).waitFor();
   console.log("PASS expense persisted after reload");
   await ctx.setOffline(true);
   await page.getByRole("button", { name: "Novo gasto", exact: true }).click();
@@ -88,11 +89,13 @@ try {
   console.log("PASS offline queue synced");
   await page.getByRole("button", { name: "Plano", exact: true }).click();
   await page.getByRole("button", { name: "Adicionar categoria" }).click();
-  await page.getByLabel("Nome", { exact: true }).fill("Lavanderia");
+  await page.getByLabel("Nome", { exact: true }).fill("Lavanderia " + run);
   for (let i = 1; i <= 3; i++)
     await page.getByLabel("Limite do mês " + i + " · CAD").fill("30");
   await page.getByRole("button", { name: "Salvar limites" }).click();
-  await page.getByRole("button", { name: /Lavanderia/ }).waitFor();
+  await page
+    .getByRole("button", { name: new RegExp("Lavanderia " + run) })
+    .waitFor();
   console.log("PASS custom category");
   await page.getByRole("button", { name: "Economia", exact: true }).click();
   await page.getByLabel("Percentual do plano").fill("80");

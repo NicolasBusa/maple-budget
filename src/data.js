@@ -46,16 +46,21 @@ export function validate(s) {
   if (ids.size !== s.categories.length) throw Error("Categorias duplicadas.");
   s.categories.forEach((c) => {
     if (
-      !c.name ||
+      typeof c.id !== "string" ||
+      !c.id.trim() ||
+      typeof c.name !== "string" ||
+      !c.name.trim() ||
       c.name.length > 60 ||
       !/^#[\da-f]{6}$/i.test(c.color) ||
-      c.limits?.length !== 3 ||
+      !Array.isArray(c.limits) ||
+      c.limits.length !== 3 ||
       c.limits.some((x) => !Number.isSafeInteger(x) || x < 0)
     )
       throw Error("Categoria inválida.");
   });
   s.expenses.forEach((e) => {
     if (
+      typeof e.id !== "string" ||
       !e.id ||
       !ids.has(e.categoryId) ||
       !Number.isSafeInteger(e.amount) ||
@@ -81,9 +86,12 @@ export function validate(s) {
     if (e.date < s.trip.start || e.date >= end || e.description.length > 100)
       throw Error("Gasto fora da viagem ou descrição inválida.");
   });
+  if (new Set(s.recurring.map((r) => r.id)).size !== s.recurring.length)
+    throw Error("Recorrências duplicadas no backup.");
   s.recurring.forEach((r) => {
     date(r.start);
     if (
+      typeof r.id !== "string" ||
       !r.id ||
       !ids.has(r.categoryId) ||
       !Number.isSafeInteger(r.amount) ||

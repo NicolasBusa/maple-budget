@@ -29,7 +29,12 @@ export const periods = (start) =>
     end: addMonths(start, i + 1),
   }));
 export function moneyInput(s) {
-  const normalized = String(s).trim().replace(",", ".");
+  let normalized = String(s).trim();
+  if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?$/.test(normalized))
+    normalized = normalized.replaceAll(",", "");
+  else if (/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/.test(normalized))
+    normalized = normalized.replaceAll(".", "");
+  normalized = normalized.replace(",", ".");
   if (!/^\d+(\.\d{1,2})?$/.test(normalized))
     throw Error("Use um valor positivo com até duas casas decimais.");
   const n = Math.round(Number(normalized) * 100);

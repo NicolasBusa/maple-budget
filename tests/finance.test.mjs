@@ -25,7 +25,11 @@ test("initial plan returns CAD 1528", () => {
 });
 test("money validation", () => {
   assert.equal(moneyInput("19,99"), 1999);
-  assert.throws(() => moneyInput("12.333"));
+  for (const value of ["6328", "6,328", "6.328", "6,328.00", "6.328,00"])
+    assert.equal(moneyInput(value), 632800);
+  assert.throws(() => moneyInput("19.9999"));
+  assert.throws(() => moneyInput("0.333"));
+  assert.throws(() => moneyInput("6,32,8"));
   assert.throws(() => moneyInput("-1"));
   assert.throws(() => moneyInput("1e9"));
 });

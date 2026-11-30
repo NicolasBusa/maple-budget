@@ -518,6 +518,14 @@ export function SettingsForm({
               throw Error(
                 "As novas datas deixariam gastos fora da viagem. Ajuste-os primeiro.",
               );
+            if (
+              data.recurring.some(
+                (r) => r.start < start || r.start >= addMonths(start, 1),
+              )
+            )
+              throw Error(
+                "As novas datas deixariam recorrências fora do primeiro mês. Revise as recorrências antes de mudar a chegada.",
+              );
             const budget = moneyInput(f.get("budget"));
             if (budget <= 0) throw Error("Informe um orçamento positivo.");
             change((s) => ({
@@ -606,12 +614,18 @@ export function SettingsForm({
       </p>
       <Button
         kind="secondary full"
-        onClick={() => {
+        onClick={async () => {
           if (/pendente|salvando|conflito/i.test(status)) {
             setError("Sincronize ou exporte seu backup antes de sair.");
             return;
           }
-          onExit();
+          try {
+            await onExit();
+          } catch {
+            setError(
+              "Não foi possível sair da conta. Confira sua conexão e tente novamente.",
+            );
+          }
         }}
       >
         <LogOut size={18} />
@@ -734,10 +748,15 @@ export function Calculator({
     [fee, setFee] = useState("0"),
     [manual, setManual] = useState(""),
     [err, setErr] = useState("");
-  let base = 0;
+  let base = null;
   try {
     base = moneyInput(amount);
   } catch {}
+  const valid =
+    base > 0 &&
+    [tip, fee].every(
+      (v) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100,
+    );
   const taxAmount = tax ? Math.round(base * 0.13) : 0,
     tipAmount = Math.round((base * (Number(tip) || 0)) / 100),
     sum = base + taxAmount + tipAmount,
@@ -793,36 +812,21 @@ export function Calculator({
         </p>
         <div className="calculation-row">
           <span>Preço</span>
-          <strong>{cad(base)}</strong>
+          <strong>{base === null ? "—" : cad(base)}</strong>
         </div>
         <div className="calculation-row">
           <span>Imposto + gorjeta</span>
-          <strong>{cad(taxAmount + tipAmount)}</strong>
+          <strong>{valid ? cad(taxAmount + tipAmount) : "—"}</strong>
         </div>
-        <Button
-          onClick={() => {
-            try {
-              moneyInput(amount);
-              if (
-                base <= 0 ||
-                !Number.isFinite(Number(tip)) ||
-                !Number.isFinite(Number(fee)) ||
-                Number(tip) < 0 ||
-                Number(tip) > 100 ||
-                Number(fee) < 0 ||
-                Number(fee) > 100
-              )
-                throw Error("Confira valores e percentuais.");
-              onRecord(sum);
-            } catch (e) {
-              setErr(e.message);
-            }
-          }}
-        >
+        <Button disabled={!valid} onClick={() => onRecord(sum)}>
           <Plus size={18} />
           Registrar esta compra
         </Button>
-        {err && <p className="alert">{err}</p>}
+        {!valid && (
+          <p className="alert">
+            Informe um preço positivo e percentuais entre 0 e 100.
+          </p>
+        )}
       </section>
       <div>
         <section className="conversion-card">
@@ -830,14 +834,20 @@ export function Calculator({
           <div className="currency-label">
             Dólar canadense <span>CAD</span>
           </div>
-          <h2>{cad(sum)}</h2>
+          <h2>{valid ? cad(sum) : "—"}</h2>
           <div className="conversion-divider">
             <ArrowLeftRight size={22} />
           </div>
           <div className="currency-label">
             Real brasileiro <span>BRL</span>
           </div>
-          <h2>{converted !== null ? brl(converted) : "Informe a cotação"}</h2>
+          <h2>
+            {!valid
+              ? "—"
+              : converted !== null
+                ? brl(converted)
+                : "Informe a cotação"}
+          </h2>
           <p>
             {rate
               ? "1 CAD = " +
@@ -854,6 +864,7 @@ export function Calculator({
             venda dos dólares.
           </p>
           {rateError && <p className="alert small">{rateError}</p>}
+          {err && <p className="alert">{err}</p>}
           <div className="inline-actions">
             <input
               aria-label="Cotação manual BRL por CAD"

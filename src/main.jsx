@@ -91,7 +91,10 @@ function App() {
       demo={demo}
       onExit={async () => {
         if (demo) setDemo(false);
-        else await db.auth.signOut();
+        else {
+          const { error } = await db.auth.signOut({ scope: "local" });
+          if (error) throw error;
+        }
       }}
     />
   );
@@ -100,7 +103,7 @@ function Dashboard({ user, demo, onExit }) {
   const account = useAccount(demo ? "demo" : user.id, demo),
     { data, status, error, change } = account;
   const [tab, setTab] = useState("home"),
-    [month, setMonth] = useState(0),
+    [selectedPeriod, setSelectedPeriod] = useState(null),
     [modal, setModal] = useState(null),
     [toast, setToast] = useState(""),
     [filter, setFilter] = useState(""),
@@ -109,10 +112,13 @@ function Dashboard({ user, demo, onExit }) {
     [rate, setRate] = useState(null),
     [rateError, setRateError] = useState("");
   const scanRef = useRef(null);
+  const rateRequest = useRef(0);
+  const activeScan = useRef(null);
+  useEffect(() => () => activeScan.current?.abort(), []);
   useEffect(() => {
     const h = () => {
       const value = location.hash.slice(1);
-      if (tabs.some((t) => t[0] === value)) setTab(value);
+      setTab(tabs.some((t) => t[0] === value) ? value : "home");
     };
     h();
     addEventListener("hashchange", h);
@@ -126,11 +132,15 @@ function Dashboard({ user, demo, onExit }) {
   useEffect(() => {
     try {
       const r = JSON.parse(localStorage.getItem("maple-rate"));
-      if (r) setRate(r);
+      if (Number.isFinite(r?.value) && r.value > 0) {
+        setRate(r);
+        if (r.manual) return;
+      }
     } catch {}
     refreshRate();
   }, []);
   async function refreshRate() {
+    const request = ++rateRequest.current;
     setRateError("");
     try {
       const r = await fetch(
@@ -139,11 +149,13 @@ function Dashboard({ user, demo, onExit }) {
       );
       if (!r.ok) throw Error();
       const rows = await r.json();
+      if (request !== rateRequest.current) return;
       if (!Number.isFinite(rows[0]?.rate) || rows[0].rate <= 0) throw Error();
       const value = { value: rows[0].rate, date: rows[0].date, manual: false };
       localStorage.setItem("maple-rate", JSON.stringify(value));
       setRate(value);
     } catch {
+      if (request !== rateRequest.current) return;
       setRateError(
         "Não foi possível atualizar. Use a última cotação ou informe uma taxa manual.",
       );
@@ -168,13 +180,29 @@ function Dashboard({ user, demo, onExit }) {
   const { trip, categories, expenses, recurring } = data,
     ps = periods(trip.start),
     end = addMonths(trip.start, 3),
-    p = ps[month],
     now = today(),
+    currentPeriod = ps.findIndex((period) => now < period.end),
+    month =
+      selectedPeriod?.start === trip.start
+        ? selectedPeriod.index
+        : currentPeriod < 0
+          ? 2
+          : currentPeriod,
+    p = ps[month],
     inMonth = between(expenses, p.start, p.end),
     spentMonth = total(inMonth),
     limit = categories.reduce((s, c) => s + c.limits[month], 0),
     summary = project(trip, categories, expenses, now),
     scenario = project(trip, categories, expenses, now, factor / 100);
+  const setMonth = (index) => setSelectedPeriod({ start: trip.start, index });
+  const filtered = inMonth
+    .filter(
+      (e) =>
+        (!categoryFilter || e.categoryId === categoryFilter) &&
+        e.description.toLowerCase().includes(filter.trim().toLowerCase()),
+    )
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date));
   const due = recurring
     .flatMap((r) =>
       ps.map((p, i) => ({
@@ -192,41 +220,93 @@ function Dashboard({ user, demo, onExit }) {
     );
   async function scan(file) {
     if (!file) return;
+    activeScan.current?.abort();
+    const controller = new AbortController();
+    activeScan.current = controller;
     setModal({ type: "expense", scanning: true, progress: 0 });
     let worker;
+    let timer;
+    const stopped = new Promise((_, reject) => {
+      controller.signal.addEventListener(
+        "abort",
+        () => reject(Error("Leitura interrompida.")),
+        { once: true },
+      );
+      timer = setTimeout(
+        () =>
+          reject(
+            Error(
+              "A leitura demorou demais. Tente outra foto ou preencha o gasto.",
+            ),
+          ),
+        90000,
+      );
+    });
     try {
       if (file.size > 20 * 1024 * 1024)
         throw Error("Escolha uma foto de até 20 MB.");
-      const { createWorker } = await import("tesseract.js");
-      worker = await createWorker("eng", 1, {
-        workerPath: "/ocr/worker.min.js",
-        corePath: "/ocr/",
-        langPath: "https://tessdata.projectnaptha.com/4.0.0",
-        logger: (m) => {
-          if (m.status === "recognizing text")
-            setModal((v) =>
-              v ? { ...v, progress: Math.round(m.progress * 100) } : v,
-            );
-        },
-      });
-      const r = await worker.recognize(file);
+      const running = import("tesseract.js").then(
+        ({ createWorker }) =>
+          new Promise((resolve, reject) => {
+            if (activeScan.current !== controller)
+              return reject(Error("Leitura interrompida."));
+            createWorker("eng", 1, {
+              workerPath: "/ocr/worker.min.js",
+              corePath: "/ocr/",
+              langPath: "/ocr/",
+              errorHandler: reject,
+              logger: (m) => {
+                if (
+                  activeScan.current === controller &&
+                  m.status === "recognizing text"
+                )
+                  setModal((v) =>
+                    v ? { ...v, progress: Math.round(m.progress * 100) } : v,
+                  );
+              },
+            })
+              .then(async (engine) => {
+                if (activeScan.current !== controller)
+                  return engine.terminate();
+                worker = engine;
+                resolve(await worker.recognize(file));
+              })
+              .catch(reject);
+          }),
+      );
+      const r = await Promise.race([running, stopped]);
+      if (controller.signal.aborted) return;
+      if (!r.data.text.trim())
+        throw Error(
+          "Nenhum texto legível. Tente outra foto ou preencha o gasto.",
+        );
       setModal({
         type: "expense",
         draft: parseReceipt(r.data.text, categories),
         receiptText: r.data.text,
       });
     } catch (e) {
+      if (controller.signal.aborted) return;
       setModal({
         type: "expense",
         scanError:
-          e.message || "Não foi possível ler a nota. Preencha manualmente.",
+          e instanceof Error &&
+          /Escolha uma foto|A leitura demorou|Nenhum texto/.test(e.message)
+            ? e.message
+            : "Não foi possível ler a nota. Tente outra foto com boa luz ou preencha o gasto.",
       });
     } finally {
+      clearTimeout(timer);
+      if (activeScan.current === controller) activeScan.current = null;
       if (worker) await worker.terminate();
       if (scanRef.current) scanRef.current.value = "";
     }
   }
-  const openExpense = (e) => setModal({ type: "expense", draft: e });
+  const openExpense = (e) =>
+    setModal({
+      type: "expense",
+      draft: { date: now >= p.start && now < p.end ? now : p.start, ...e },
+    });
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -358,10 +438,11 @@ function Dashboard({ user, demo, onExit }) {
               <p className="muted">
                 {tab === "home"
                   ? now < trip.start
-                    ? "Toronto está chegando. Seu orçamento já pode estar pronto."
+                    ? trip.city +
+                      " está chegando. Seu orçamento já pode estar pronto."
                     : now >= end
                       ? "Sua viagem terminou. Veja o saldo que ficou."
-                      : "Acompanhe suas escolhas e aproveite Toronto."
+                      : "Acompanhe suas escolhas e aproveite " + trip.city + "."
                   : tab === "plan"
                     ? "Defina limites que deixem espaço para as boas experiências."
                     : tab === "savings"
@@ -562,6 +643,7 @@ function Dashboard({ user, demo, onExit }) {
                 </div>
                 <ExpenseList
                   expenses={[...expenses]
+                    .reverse()
                     .sort((a, b) => b.date.localeCompare(a.date))
                     .slice(0, 4)}
                   categories={categories}
@@ -600,20 +682,14 @@ function Dashboard({ user, demo, onExit }) {
                 </div>
                 <div className="section-heading">
                   <span className="muted">
-                    {inMonth.length} gastos no período
+                    {filtered.length}{" "}
+                    {filtered.length === 1 ? "gasto" : "gastos"}{" "}
+                    {filter || categoryFilter ? "no filtro" : "no período"}
                   </span>
-                  <strong>{cad(spentMonth)}</strong>
+                  <strong>{cad(total(filtered))}</strong>
                 </div>
                 <ExpenseList
-                  expenses={inMonth
-                    .filter(
-                      (e) =>
-                        (!categoryFilter || e.categoryId === categoryFilter) &&
-                        e.description
-                          .toLowerCase()
-                          .includes(filter.toLowerCase()),
-                    )
-                    .sort((a, b) => b.date.localeCompare(a.date))}
+                  expenses={filtered}
                   categories={categories}
                   onEdit={openExpense}
                 />
@@ -849,7 +925,11 @@ function Dashboard({ user, demo, onExit }) {
               rate={rate}
               rateError={rateError}
               refreshRate={refreshRate}
-              setRate={setRate}
+              setRate={(next) => {
+                rateRequest.current++;
+                setRateError("");
+                setRate(next);
+              }}
               onRecord={(amount) => openExpense({ amount })}
             />
           )}
@@ -885,8 +965,10 @@ function Dashboard({ user, demo, onExit }) {
                   ? "Ajustes da viagem"
                   : "Despesas recorrentes"
           }
-          close={() => setModal(null)}
-          locked={modal.scanning}
+          close={() => {
+            activeScan.current?.abort();
+            setModal(null);
+          }}
         >
           {modal.type === "expense" ? (
             <ExpenseForm

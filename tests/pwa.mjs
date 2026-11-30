@@ -116,6 +116,7 @@ try {
   console.log("PASS production-sized mobile layout");
   await p.getByRole("button", { name: "Ajustes", exact: true }).click();
   await p.getByRole("button", { name: "Sair da conta", exact: true }).click();
+  await p.getByRole("button", { name: "Entrar", exact: true }).waitFor();
   console.log("PASS sign out");
 } finally {
   await browser.close();

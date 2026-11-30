@@ -79,7 +79,12 @@ export function MonthPicker({ month, setMonth, ps }) {
       <span>
         Mês {month + 1}
         <small>
-          {shortDate(ps[month].start)} — {shortDate(ps[month].end)}
+          {shortDate(ps[month].start)} —{" "}
+          {shortDate(
+            new Date(Date.parse(ps[month].end) - 86400000)
+              .toISOString()
+              .slice(0, 10),
+          )}
         </small>
       </span>
       <button
@@ -213,7 +218,14 @@ export function Modal({ title, close, locked, children }) {
 }
 export function SpendingChart({ expenses, period, limit, now }) {
   const count = days(period.start, period.end),
-    elapsed = Math.max(0, Math.min(count, days(period.start, now) + 1)),
+    lastRecorded = expenses.reduce(
+      (latest, e) => (e.date > latest ? e.date : latest),
+      now,
+    ),
+    elapsed = Math.max(
+      0,
+      Math.min(count, days(period.start, lastRecorded) + 1),
+    ),
     max = Math.max(limit, total(expenses), 100),
     w = 420,
     left = 42,
