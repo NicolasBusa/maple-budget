@@ -36,6 +36,7 @@ import {
 } from "./finance.mjs";
 import { db, download } from "./data";
 import { useAccount } from "./useAccount";
+import { QuickExpenses } from "./QuickExpenses";
 import {
   Logo,
   Button,
@@ -476,6 +477,21 @@ function Dashboard({ user, demo, onExit }) {
             capture="environment"
             onChange={(e) => scan(e.target.files?.[0])}
           />
+          {["home", "expenses"].includes(tab) && (
+            <QuickExpenses
+              data={data}
+              change={change}
+              onRecord={(day) => {
+                setMonth(
+                  ps.findIndex(
+                    (period) => day >= period.start && day < period.end,
+                  ),
+                );
+                setFilter("");
+                setCategoryFilter("");
+              }}
+            />
+          )}
           {tab === "home" && (
             <>
               <div className="hero-grid">

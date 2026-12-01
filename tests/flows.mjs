@@ -112,6 +112,74 @@ try {
   await button("Registrar esta compra").click();
   assert.equal(await field("Valor em dólar canadense").inputValue(), "100.00");
   await button("Fechar").click();
+  await button("Resumo").click();
+  const original = await stored();
+  await page.clock.setFixedTime(new Date("2026-12-01T15:00:00Z"));
+  await button("Criar atalho").click();
+  await field("Nome do gasto").fill("Café do curso");
+  await field("Valor em CAD").fill("4,75");
+  await field("Categoria").selectOption("category-0");
+  await button("Salvar atalho").click();
+  const coffee = () =>
+    page
+      .getByRole("region", { name: "Gastos rápidos" })
+      .getByRole("button", { name: /^Café do curso/ });
+  await coffee().click();
+  assert.equal((await stored()).expenses.length, original.expenses.length);
+  await page.clock.setFixedTime(new Date("2027-01-07T04:59:00Z"));
+  await page.context().setOffline(true);
+  await coffee().click();
+  const first = (await stored()).expenses.at(-1);
+  assert.equal(first.date, "2027-01-06");
+  assert.equal(first.amount, 475);
+  assert.equal(first.categoryId, "category-0");
+  const centsLeft =
+    original.trip.budget -
+    original.expenses.reduce((sum, e) => sum + e.amount, 475);
+  assert.equal(
+    await page.locator(".hero-amount").innerText(),
+    new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "CAD",
+    }).format(centsLeft / 100),
+  );
+  await page.clock.setFixedTime(new Date("2027-01-07T05:01:00Z"));
+  await coffee().click();
+  assert.equal((await stored()).expenses.at(-1).date, "2027-01-07");
+  await page.getByText("Mês 2", { exact: false }).first().waitFor();
+  await button("Desfazer").click();
+  assert.deepEqual((await stored()).expenses, [...original.expenses, first]);
+  await page.context().setOffline(false);
+  await button("Editar atalho Café do curso").click();
+  await field("Valor em CAD").fill("5");
+  await button("Salvar atalho").click();
+  await page.reload();
+  await button("Explorar demonstração").click();
+  await button("Gastos").click();
+  await coffee().click();
+  assert.equal((await stored()).expenses.at(-1).amount, 500);
+  const exported = await stored();
+  await button("Editar atalho Café do curso").click();
+  await button("Excluir atalho").click();
+  assert.equal((await stored()).shortcuts.length, 0);
+  assert.equal((await stored()).expenses.length, original.expenses.length + 2);
+  async function restore(backup) {
+    await button("Ajustes").click();
+    await page.locator("dialog input[type=file]").setInputFiles({
+      name: "backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(backup)),
+    });
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  }
+  await restore(exported);
+  await coffee().waitFor();
+  const { shortcuts, ...legacy } = original;
+  await restore(legacy);
+  assert.equal(await coffee().count(), 0);
+  console.log(
+    "PASS quick expense creation, Toronto midnight, offline taps, undo, edit, persistence and removal",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "PASS month, budget formats, recurrence payment and removal, filters, CSV, expense edit/delete, category limit, exchange persistence and purchase",

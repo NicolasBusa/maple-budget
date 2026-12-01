@@ -44,6 +44,27 @@ export function validate(s) {
     throw Error("Quantidade de registros inválida.");
   const ids = new Set(s.categories.map((c) => c.id));
   if (ids.size !== s.categories.length) throw Error("Categorias duplicadas.");
+  if (s.shortcuts !== undefined) {
+    if (!Array.isArray(s.shortcuts)) throw Error("Lista de atalhos inválida.");
+    const seen = new Set();
+    for (const item of s.shortcuts) {
+      if (
+        !item ||
+        typeof item.id !== "string" ||
+        !item.id.trim() ||
+        seen.has(item.id) ||
+        typeof item.name !== "string" ||
+        !item.name.trim() ||
+        item.name.length > 100 ||
+        !Number.isSafeInteger(item.amount) ||
+        item.amount <= 0 ||
+        item.amount > 1e10 ||
+        !ids.has(item.categoryId)
+      )
+        throw Error("Atalho de gasto rápido inválido no backup.");
+      seen.add(item.id);
+    }
+  }
   s.categories.forEach((c) => {
     if (
       typeof c.id !== "string" ||

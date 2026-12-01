@@ -449,6 +449,12 @@ export function CategoryForm({ draft, data, change, close, notify }) {
           kind="danger"
           type="button"
           onClick={() => {
+            if (data.shortcuts?.some((v) => v.categoryId === draft.id)) {
+              setError(
+                "Altere a categoria dos atalhos de gastos rápidos antes de excluir esta categoria.",
+              );
+              return;
+            }
             if (
               data.expenses.some((e) => e.categoryId === draft.id) ||
               data.recurring.some((r) => r.categoryId === draft.id)

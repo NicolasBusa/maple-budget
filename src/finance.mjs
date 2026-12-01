@@ -53,13 +53,20 @@ export const brl = (n) =>
 export const total = (xs) => xs.reduce((n, x) => n + x.amount, 0);
 export const between = (xs, a, b) =>
   xs.filter((x) => x.date >= a && x.date < b);
-export const today = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Toronto",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+const torontoDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Toronto",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export function today() {
+  const parts = Object.fromEntries(
+    torontoDate
+      .formatToParts(new Date())
+      .map(({ type, value }) => [type, value]),
+  );
+  return [parts.year, parts.month, parts.day].join("-");
+}
 export const shortDate = (s) =>
   date(s).toLocaleDateString("pt-BR", {
     timeZone: "UTC",
@@ -135,6 +142,7 @@ export const defaults = () => ({
     icon,
   })),
   expenses: [],
+  shortcuts: [],
   recurring: [],
 });
 export function parseReceipt(text, categories) {

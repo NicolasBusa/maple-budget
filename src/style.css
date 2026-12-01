@@ -670,6 +670,75 @@ main {
 .section-heading h2 {
   font-size: 15px;
 }
+.quick-expenses .section-heading {
+  margin-bottom: 10px;
+}
+.quick-expenses .section-heading > button,
+.quick-feedback button {
+  min-height: 44px;
+}
+.quick-expenses p {
+  margin: 0;
+}
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 10px;
+}
+.quick-item {
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  background: #f7f9f4;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.quick-record,
+.quick-edit {
+  color: var(--dark);
+  background: transparent;
+  border: 0;
+}
+.quick-record {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.quick-record span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quick-record strong,
+.quick-record small {
+  display: block;
+}
+.quick-record small {
+  color: var(--muted);
+  margin-top: 3px;
+}
+.quick-edit {
+  min-width: 44px;
+  border-left: 1px solid var(--line);
+}
+.quick-record:active,
+.quick-edit:active {
+  background: var(--cream);
+}
+.quick-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--green);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
 .category-bars {
   display: grid;
   gap: 20px;
