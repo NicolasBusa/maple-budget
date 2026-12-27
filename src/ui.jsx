@@ -113,7 +113,9 @@ export function CategoryBars({ categories, expenses, month }) {
   return (
     <div className="category-bars">
       {categories.map((c) => {
-        const n = total(expenses.filter((e) => e.categoryId === c.id)),
+        const items = expenses.filter((e) => e.categoryId === c.id),
+          n = total(items),
+          pending = total(items.filter((e) => e.status === "pendente")),
           limit = c.limits[month];
         return (
           <div className="category-bar" key={c.id}>
@@ -135,6 +137,11 @@ export function CategoryBars({ categories, expenses, month }) {
                   }}
                 />
               </div>
+              {pending > 0 && (
+                <small className="muted">
+                  {cad(n - pending)} confirmados · {cad(pending)} pendentes
+                </small>
+              )}
               {n > limit && (
                 <small className="over">
                   Limite excedido em {cad(n - limit)}

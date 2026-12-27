@@ -190,11 +190,14 @@ function Dashboard({ user, demo, onExit }) {
           ? 2
           : currentPeriod,
     p = ps[month],
-    inMonth = between(expenses, p.start, p.end),
+    awaiting = data.pendingExpenses ?? [],
+    committed = [...expenses, ...awaiting],
+    inMonth = between(committed, p.start, p.end),
+    pendingMonth = total(inMonth.filter((e) => e.status === "pendente")),
     spentMonth = total(inMonth),
     limit = categories.reduce((s, c) => s + c.limits[month], 0),
-    summary = project(trip, categories, expenses, now),
-    scenario = project(trip, categories, expenses, now, factor / 100);
+    summary = project(trip, categories, committed, now),
+    scenario = project(trip, categories, committed, now, factor / 100);
   const setMonth = (index) => setSelectedPeriod({ start: trip.start, index });
   const filterExpenses = (items) =>
     items
@@ -205,10 +208,9 @@ function Dashboard({ user, demo, onExit }) {
       )
       .reverse()
       .sort((a, b) => b.date.localeCompare(a.date));
-  const filtered = filterExpenses(inMonth);
-  const pending = filterExpenses(
-    between(data.pendingExpenses ?? [], p.start, p.end),
-  );
+  const selection = filterExpenses(inMonth);
+  const filtered = selection.filter((e) => e.status !== "pendente");
+  const pending = selection.filter((e) => e.status === "pendente");
   const due = recurring
     .flatMap((r) =>
       ps.map((p, i) => ({
@@ -502,7 +504,11 @@ function Dashboard({ user, demo, onExit }) {
               <div className="hero-grid">
                 <section className="balance-card">
                   <div className="card-top">
-                    <span>Saldo da viagem</span>
+                    <span>
+                      {awaiting.length
+                        ? "Saldo após pendências"
+                        : "Saldo da viagem"}
+                    </span>
                     <span className="light-pill">
                       <MapPin size={13} />
                       {trip.city}
@@ -510,6 +516,13 @@ function Dashboard({ user, demo, onExit }) {
                   </div>
                   <div className="hero-amount">{cad(summary.balance)}</div>
                   <p>de {cad(trip.budget)} para os seus 3 meses</p>
+                  {awaiting.length > 0 && (
+                    <p>
+                      Saldo confirmado de{" "}
+                      {cad(summary.balance + total(awaiting))} ·{" "}
+                      {cad(total(awaiting))} pendentes
+                    </p>
+                  )}
                   <div className="hero-progress">
                     <span
                       style={{
@@ -552,9 +565,15 @@ function Dashboard({ user, demo, onExit }) {
               </div>
               <div className="stats-grid">
                 <Stat
-                  label="Gasto neste mês"
+                  label={
+                    pendingMonth ? "Total com pendências" : "Gasto neste mês"
+                  }
                   value={cad(spentMonth)}
-                  detail={"de " + cad(limit) + " planejados"}
+                  detail={
+                    pendingMonth
+                      ? cad(pendingMonth) + " pendentes"
+                      : "de " + cad(limit) + " planejados"
+                  }
                   icon={Wallet}
                 />
                 <Stat
@@ -619,7 +638,10 @@ function Dashboard({ user, demo, onExit }) {
                   />
                   <div className="chart-note">
                     <span className="dot green" />
-                    Gasto acumulado <span className="dot outline" />
+                    {pendingMonth
+                      ? "Acumulado com pendências"
+                      : "Gasto acumulado"}{" "}
+                    <span className="dot outline" />
                     Referência do plano
                   </div>
                 </section>
@@ -703,25 +725,31 @@ function Dashboard({ user, demo, onExit }) {
                 </div>
                 <div className="section-heading">
                   <span className="muted">
-                    {filtered.length}{" "}
-                    {filtered.length === 1 ? "gasto" : "gastos"}{" "}
+                    {selection.length}{" "}
+                    {selection.length === 1 ? "gasto" : "gastos"}{" "}
                     {filter || categoryFilter ? "no filtro" : "no período"}
                   </span>
-                  <strong>{cad(total(filtered))}</strong>
+                  <strong>{cad(total(selection))}</strong>
                 </div>
-                <ExpenseList
-                  expenses={filtered}
-                  categories={categories}
-                  onEdit={openExpense}
-                />
+                {pending.length > 0 && (
+                  <p className="small muted">
+                    {cad(total(filtered))} confirmados · {cad(total(pending))}{" "}
+                    pendentes
+                  </p>
+                )}
+                {(filtered.length > 0 || !pending.length) && (
+                  <ExpenseList
+                    expenses={filtered}
+                    categories={categories}
+                    onEdit={openExpense}
+                  />
+                )}
                 {pending.length > 0 && (
                   <>
                     <div className="divider" />
                     <h3>Pendentes · {cad(total(pending))}</h3>
                     <p className="small muted">
-                      Total com pendências nesta seleção ·{" "}
-                      {cad(total(filtered) + total(pending))}. Toque em uma
-                      compra para revisar ou confirmar.
+                      Toque em uma compra para revisar ou confirmar.
                     </p>
                     <ExpenseList
                       expenses={pending}
@@ -823,7 +851,12 @@ function Dashboard({ user, demo, onExit }) {
                         {cad(
                           total(inMonth.filter((e) => e.categoryId === c.id)),
                         )}{" "}
-                        gastos
+                        {inMonth.some(
+                          (e) =>
+                            e.categoryId === c.id && e.status === "pendente",
+                        )
+                          ? "com pendências"
+                          : "gastos"}
                       </small>
                     </span>
                     <strong>{cad(c.limits[month])}</strong>
@@ -897,7 +930,11 @@ function Dashboard({ user, demo, onExit }) {
                     </strong>
                   </div>
                   <div className="calculation-row">
-                    <span>Gastos registrados</span>
+                    <span>
+                      {awaiting.length
+                        ? "Gastos com pendências"
+                        : "Gastos registrados"}
+                    </span>
                     <strong>{cad(summary.spent)}</strong>
                   </div>
                   <div className="calculation-row">
