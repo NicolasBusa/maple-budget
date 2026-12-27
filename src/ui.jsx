@@ -175,6 +175,8 @@ export function ExpenseList({ expenses, categories, onEdit }) {
               {categories.find((c) => c.id === e.categoryId)?.name} ·{" "}
               {shortDate(e.date)}
               {e.recurringId ? " · recorrente" : ""}
+              {e.status === "reembolso" && " · Reembolso"}
+              {(e.dateInferred || e.categoryProvisional) && " · Revisar"}
             </small>
           </span>
           <strong>{cad(e.amount)}</strong>

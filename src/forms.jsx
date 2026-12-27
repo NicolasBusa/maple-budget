@@ -195,9 +195,13 @@ export function Auth({ onDemo, recovery, onRecovered }) {
 }
 export function ExpenseForm({ modal, data, change, close, notify }) {
   const d = modal.draft || {},
+    pending = d.status === "pendente",
+    refund = d.status === "reembolso",
     [error, setError] = useState(""),
     [category, setCategory] = useState(d.categoryId || ""),
-    [amount, setAmount] = useState(d.amount ? (d.amount / 100).toFixed(2) : ""),
+    [amount, setAmount] = useState(
+      d.amount ? (Math.abs(d.amount) / 100).toFixed(2) : "",
+    ),
     [description, setDescription] = useState(d.description || ""),
     [when, setWhen] = useState(
       d.date ||
@@ -208,7 +212,7 @@ export function ExpenseForm({ modal, data, change, close, notify }) {
   useEffect(() => {
     const d = modal.draft;
     if (d) {
-      setAmount(d.amount ? (d.amount / 100).toFixed(2) : "");
+      setAmount(d.amount ? (Math.abs(d.amount) / 100).toFixed(2) : "");
       setCategory(d.categoryId || "");
       setDescription(d.description || "");
       if (d.date) setWhen(d.date);
@@ -225,8 +229,9 @@ export function ExpenseForm({ modal, data, change, close, notify }) {
           "A data deve estar dentro da estadia, até o dia anterior à volta.",
         );
       const item = {
+        ...(d.id ? d : {}),
         id: d.id || crypto.randomUUID(),
-        amount: n,
+        amount: refund ? -n : n,
         date: when,
         categoryId: category,
         description:
@@ -245,6 +250,28 @@ export function ExpenseForm({ modal, data, change, close, notify }) {
         !confirm("Já existe um gasto igual nesta data. Salvar mesmo assim?")
       )
         return;
+      if (pending) {
+        const confirmPayment = e.nativeEvent.submitter?.value === "confirm";
+        change((s) => {
+          if (!s.pendingExpenses?.some((x) => x.id === item.id))
+            throw Error("Pendência já conciliada.");
+          if (!confirmPayment)
+            return {
+              ...s,
+              pendingExpenses: s.pendingExpenses.map((x) =>
+                x.id === item.id ? item : x,
+              ),
+            };
+          return {
+            ...s,
+            pendingExpenses: s.pendingExpenses.filter((x) => x.id !== item.id),
+            expenses: [...s.expenses, { ...item, status: "confirmado" }],
+          };
+        });
+        close();
+        notify(confirmPayment ? "Compra confirmada." : "Pendência atualizada.");
+        return;
+      }
       change((s) => ({
         ...s,
         expenses: d.id
@@ -269,6 +296,16 @@ export function ExpenseForm({ modal, data, change, close, notify }) {
     );
   return (
     <form onSubmit={submit}>
+      {d.id?.startsWith("wise-4268-") && (
+        <p className="notice">
+          Wise • 4268 ·{" "}
+          {refund ? "Reembolso" : pending ? "Pendente" : "Confirmado"}
+          {d.dateInferred &&
+            " · Data original inferida pela sequência das imagens."}
+          {d.categoryProvisional && " · Categoria original provisória."}
+          {d.note && " " + d.note}
+        </p>
+      )}
       {modal.receiptText && (
         <div className="notice">
           <Check size={18} /> Confira valor, data e categoria antes de salvar. A
@@ -333,17 +370,27 @@ export function ExpenseForm({ modal, data, change, close, notify }) {
       )}
       <Button>
         <Check size={18} />
-        Salvar gasto
+        {pending
+          ? "Salvar pendência"
+          : refund
+            ? "Salvar reembolso"
+            : "Salvar gasto"}
       </Button>
+      {pending && <Button value="confirm">Confirmar compra</Button>}
       {d.id && (
         <Button
           type="button"
           kind="danger"
           onClick={() => {
-            if (confirm("Excluir este gasto?")) {
+            if (
+              confirm(
+                pending ? "Remover esta pendência?" : "Excluir este gasto?",
+              )
+            ) {
+              const field = pending ? "pendingExpenses" : "expenses";
               change((s) => ({
                 ...s,
-                expenses: s.expenses.filter((x) => x.id !== d.id),
+                [field]: s[field].filter((x) => x.id !== d.id),
               }));
               close();
               notify("Gasto excluído.");
@@ -456,6 +503,7 @@ export function CategoryForm({ draft, data, change, close, notify }) {
               return;
             }
             if (
+              data.pendingExpenses?.some((e) => e.categoryId === draft.id) ||
               data.expenses.some((e) => e.categoryId === draft.id) ||
               data.recurring.some((r) => r.categoryId === draft.id)
             ) {
@@ -520,7 +568,11 @@ export function SettingsForm({
             const f = new FormData(e.currentTarget),
               start = f.get("start"),
               end = addMonths(start, 3);
-            if (data.expenses.some((x) => x.date < start || x.date >= end))
+            if (
+              [...data.expenses, ...(data.pendingExpenses ?? [])].some(
+                (x) => x.date < start || x.date >= end,
+              )
+            )
               throw Error(
                 "As novas datas deixariam gastos fora da viagem. Ajuste-os primeiro.",
               );

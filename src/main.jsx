@@ -196,14 +196,19 @@ function Dashboard({ user, demo, onExit }) {
     summary = project(trip, categories, expenses, now),
     scenario = project(trip, categories, expenses, now, factor / 100);
   const setMonth = (index) => setSelectedPeriod({ start: trip.start, index });
-  const filtered = inMonth
-    .filter(
-      (e) =>
-        (!categoryFilter || e.categoryId === categoryFilter) &&
-        e.description.toLowerCase().includes(filter.trim().toLowerCase()),
-    )
-    .reverse()
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const filterExpenses = (items) =>
+    items
+      .filter(
+        (e) =>
+          (!categoryFilter || e.categoryId === categoryFilter) &&
+          e.description.toLowerCase().includes(filter.trim().toLowerCase()),
+      )
+      .reverse()
+      .sort((a, b) => b.date.localeCompare(a.date));
+  const filtered = filterExpenses(inMonth);
+  const pending = filterExpenses(
+    between(data.pendingExpenses ?? [], p.start, p.end),
+  );
   const due = recurring
     .flatMap((r) =>
       ps.map((p, i) => ({
@@ -709,6 +714,22 @@ function Dashboard({ user, demo, onExit }) {
                   categories={categories}
                   onEdit={openExpense}
                 />
+                {pending.length > 0 && (
+                  <>
+                    <div className="divider" />
+                    <h3>Pendentes · {cad(total(pending))}</h3>
+                    <p className="small muted">
+                      Total com pendências nesta seleção ·{" "}
+                      {cad(total(filtered) + total(pending))}. Toque em uma
+                      compra para revisar ou confirmar.
+                    </p>
+                    <ExpenseList
+                      expenses={pending}
+                      categories={categories}
+                      onEdit={openExpense}
+                    />
+                  </>
+                )}
               </section>
               <div className="inline-actions">
                 <Button
@@ -723,9 +744,10 @@ function Dashboard({ user, demo, onExit }) {
                   onClick={() => {
                     const q = (v) => {
                       const raw = String(v);
-                      const safe = /^[=+@\-\t\r]/.test(raw)
-                        ? String.fromCharCode(39) + raw
-                        : raw;
+                      const safe =
+                        typeof v !== "number" && /^[=+@\-\t\r]/.test(raw)
+                          ? String.fromCharCode(39) + raw
+                          : raw;
                       return '"' + safe.replaceAll('"', '""') + '"';
                     };
                     const rows = [
@@ -734,7 +756,9 @@ function Dashboard({ user, demo, onExit }) {
                         e.date,
                         e.description,
                         categories.find((c) => c.id === e.categoryId)?.name,
-                        (e.amount / 100).toFixed(2),
+                        e.amount < 0
+                          ? e.amount / 100
+                          : (e.amount / 100).toFixed(2),
                       ]),
                     ];
                     download(

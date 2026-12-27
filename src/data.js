@@ -79,13 +79,21 @@ export function validate(s) {
     )
       throw Error("Categoria inválida.");
   });
-  s.expenses.forEach((e) => {
+  const pending = s.pendingExpenses ?? [];
+  if (
+    !Array.isArray(pending) ||
+    pending.some((e) => e?.status !== "pendente") ||
+    s.expenses.some((e) => e.status === "pendente")
+  )
+    throw Error("Pendências inválidas.");
+  const movements = [...s.expenses, ...pending];
+  movements.forEach((e) => {
     if (
       typeof e.id !== "string" ||
       !e.id ||
       !ids.has(e.categoryId) ||
       !Number.isSafeInteger(e.amount) ||
-      e.amount <= 0 ||
+      (e.status === "reembolso" ? e.amount >= 0 : e.amount <= 0) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(e.date) ||
       typeof e.description !== "string"
     )
@@ -99,10 +107,10 @@ export function validate(s) {
     s.trip.city.length > 60
   )
     throw Error("Cidade inválida.");
-  const expenseIds = new Set(s.expenses.map((e) => e.id));
-  if (expenseIds.size !== s.expenses.length)
+  const expenseIds = new Set(movements.map((e) => e.id));
+  if (expenseIds.size !== movements.length)
     throw Error("Gastos duplicados no backup.");
-  s.expenses.forEach((e) => {
+  movements.forEach((e) => {
     date(e.date);
     if (e.date < s.trip.start || e.date >= end || e.description.length > 100)
       throw Error("Gasto fora da viagem ou descrição inválida.");
